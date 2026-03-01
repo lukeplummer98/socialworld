@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DommeWorld</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { 
+      width: 100%; height: 100%; 
+      overflow: hidden; 
+      background: #1a1a2e;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    #game-canvas { 
+      width: 100%; height: 100%; 
+      display: block; 
+      position: absolute; 
+      top: 0; left: 0;
+    }
+
+    /* ── Login Screen ────────────────────────────────── */
+    #login-screen {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      z-index: 1000;
+      gap: 20px;
+    }
+    #login-screen h1 {
+      font-size: 42px; font-weight: 900;
+      background: linear-gradient(90deg, #e94560, #f7b731, #26de81, #4bcffa);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      text-shadow: none;
+    }
+    #login-screen input, #login-screen select {
+      padding: 12px 20px; border-radius: 12px;
+      border: 2px solid #333; background: #222;
+      color: #fff; font-size: 16px; width: 260px;
+      outline: none; transition: border-color 0.2s;
+    }
+    #login-screen input:focus, #login-screen select:focus {
+      border-color: #e94560;
+    }
+    #login-screen button {
+      padding: 14px 40px; border-radius: 12px;
+      border: none; background: #e94560;
+      color: #fff; font-size: 18px; font-weight: 700;
+      cursor: pointer; transition: transform 0.1s, background 0.2s;
+    }
+    #login-screen button:active { transform: scale(0.95); }
+
+    /* ── HUD ─────────────────────────────────────────── */
+    #hud {
+      position: absolute; top: 0; left: 0; right: 0;
+      pointer-events: none; z-index: 100;
+    }
+    #player-count {
+      position: absolute; top: 12px; right: 12px;
+      background: rgba(0,0,0,0.6); color: #fff;
+      padding: 6px 14px; border-radius: 20px;
+      font-size: 13px; backdrop-filter: blur(4px);
+    }
+    #room-name {
+      position: absolute; top: 12px; left: 12px;
+      background: rgba(0,0,0,0.6); color: #fff;
+      padding: 6px 14px; border-radius: 20px;
+      font-size: 13px; backdrop-filter: blur(4px);
+    }
+
+    /* ── Chat ────────────────────────────────────────── */
+    #chat-container {
+      position: absolute; bottom: 80px; left: 10px;
+      width: min(350px, calc(100vw - 20px));
+      z-index: 200;
+    }
+    #chat-messages {
+      max-height: 180px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 3px;
+      padding: 6px; pointer-events: auto;
+      scrollbar-width: none;
+    }
+    #chat-messages::-webkit-scrollbar { display: none; }
+    .chat-msg {
+      background: rgba(0,0,0,0.5); color: #fff;
+      padding: 4px 10px; border-radius: 8px;
+      font-size: 13px; backdrop-filter: blur(4px);
+      word-break: break-word;
+    }
+    .chat-msg .name { color: #f7b731; font-weight: 600; }
+    #chat-input-row {
+      display: flex; gap: 6px; margin-top: 4px; pointer-events: auto;
+    }
+    #chat-input {
+      flex: 1; padding: 10px 14px; border-radius: 20px;
+      border: none; background: rgba(0,0,0,0.7);
+      color: #fff; font-size: 14px; outline: none;
+      backdrop-filter: blur(8px);
+    }
+    #chat-send {
+      padding: 10px 16px; border-radius: 20px;
+      border: none; background: #e94560; color: #fff;
+      font-weight: 700; cursor: pointer; font-size: 14px;
+    }
+
+    /* ── Emotes ──────────────────────────────────────── */
+    #emote-bar {
+      position: absolute; bottom: 80px; right: 10px;
+      display: flex; flex-direction: column; gap: 6px;
+      z-index: 200; pointer-events: auto;
+    }
+    .emote-btn {
+      width: 48px; height: 48px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.3);
+      background: rgba(0,0,0,0.6); color: #fff;
+      font-size: 22px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px);
+      transition: transform 0.1s, border-color 0.2s;
+    }
+    .emote-btn:active { transform: scale(0.85); border-color: #e94560; }
+
+    /* ── Action Buttons (jump/crouch/dive) ────────── */
+    #action-bar {
+      position: absolute; bottom: 16px; right: 70px;
+      display: none; gap: 8px;
+      z-index: 200; pointer-events: auto;
+    }
+    #action-bar.active { display: flex; }
+    .action-btn {
+      width: 56px; height: 56px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.3);
+      background: rgba(0,0,0,0.55); color: #fff;
+      font-size: 11px; font-weight: 700;
+      cursor: pointer;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      backdrop-filter: blur(4px);
+      transition: transform 0.1s, border-color 0.15s;
+      line-height: 1.1;
+    }
+    .action-btn .action-icon { font-size: 20px; }
+    .action-btn:active { transform: scale(0.85); border-color: #4bcffa; }
+    .action-btn.held { border-color: #f7b731; background: rgba(247,183,49,0.3); }
+
+    /* ── Build Bar ──────────────────────────────────── */
+    #build-bar {
+      position: absolute; top: 50px; right: 10px;
+      display: none; flex-direction: column; gap: 6px;
+      z-index: 200; pointer-events: auto;
+    }
+    #build-bar.active { display: flex; }
+    .build-btn {
+      padding: 8px 14px; border-radius: 10px;
+      border: 2px solid rgba(255,255,255,0.2);
+      background: rgba(0,0,0,0.6); color: #fff;
+      font-size: 13px; cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+    .build-btn.selected {
+      border-color: #26de81; background: rgba(38,222,129,0.3);
+    }
+
+    /* ── Toggle buttons ─────────────────────────────── */
+    #toolbar {
+      position: absolute; top: 50px; left: 12px;
+      display: flex; flex-direction: column; gap: 6px;
+      z-index: 200; pointer-events: auto;
+    }
+    .tool-btn {
+      width: 42px; height: 42px; border-radius: 10px;
+      border: 2px solid rgba(255,255,255,0.2);
+      background: rgba(0,0,0,0.6); color: #fff;
+      font-size: 18px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    .tool-btn.active { border-color: #f7b731; background: rgba(247,183,49,0.3); }
+
+    /* ── Joystick ────────────────────────────────────── */
+    #joystick-zone {
+      position: absolute; bottom: 0; left: 0;
+      width: 50%; height: 200px;
+      z-index: 150;
+    }
+
+    /* ── Color Picker ─────────────────────────────── */
+    #color-picker {
+      display: none; gap: 4px; flex-wrap: wrap;
+      max-width: 140px; padding: 6px;
+      background: rgba(0,0,0,0.7); border-radius: 10px;
+    }
+    #color-picker.active { display: flex; }
+    .color-swatch {
+      width: 28px; height: 28px; border-radius: 6px;
+      border: 2px solid transparent; cursor: pointer;
+    }
+    .color-swatch.selected { border-color: #fff; }
+
+    /* ── Loading ──────────────────────────────────── */
+    #loading {
+      position: absolute; inset: 0;
+      display: none; align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.8); z-index: 500;
+      color: #fff; font-size: 18px;
+    }
+    #loading.active { display: flex; }
+
+    /* ── Avatar Customizer ────────────────────────── */
+    #avatar-panel {
+      position: absolute; inset: 0;
+      display: none;
+      z-index: 400;
+      background: rgba(0,0,0,0.7);
+      backdrop-filter: blur(8px);
+      align-items: center; justify-content: center;
+    }
+    #avatar-panel.active { display: flex; }
+    #avatar-panel-inner {
+      background: #1e1e2e;
+      border-radius: 16px;
+      padding: 20px;
+      width: min(420px, calc(100vw - 30px));
+      max-height: calc(100vh - 40px);
+      overflow-y: auto;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.5);
+      scrollbar-width: thin;
+      scrollbar-color: #444 transparent;
+    }
+    #avatar-panel-inner h2 {
+      color: #fff; font-size: 20px; margin-bottom: 16px;
+      text-align: center;
+    }
+    .av-section {
+      margin-bottom: 14px;
+    }
+    .av-section label {
+      display: block; color: #aaa; font-size: 12px;
+      text-transform: uppercase; letter-spacing: 1px;
+      margin-bottom: 6px;
+    }
+    .av-swatches {
+      display: flex; flex-wrap: wrap; gap: 6px;
+    }
+    .av-swatch {
+      width: 36px; height: 36px; border-radius: 8px;
+      border: 3px solid transparent; cursor: pointer;
+      transition: transform 0.1s, border-color 0.15s;
+    }
+    .av-swatch:hover { transform: scale(1.1); }
+    .av-swatch.selected { border-color: #fff; transform: scale(1.1); }
+    .av-options {
+      display: flex; flex-wrap: wrap; gap: 6px;
+    }
+    .av-option {
+      padding: 8px 14px; border-radius: 10px;
+      border: 2px solid #444; background: #2a2a3e;
+      color: #ccc; font-size: 13px; cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .av-option:hover { border-color: #666; }
+    .av-option.selected { border-color: #e94560; background: rgba(233,69,96,0.2); color: #fff; }
+    #avatar-panel-btns {
+      display: flex; gap: 10px; margin-top: 18px;
+    }
+    #avatar-panel-btns button {
+      flex: 1; padding: 12px; border-radius: 12px;
+      border: none; font-size: 15px; font-weight: 700;
+      cursor: pointer; transition: transform 0.1s;
+    }
+    #avatar-panel-btns button:active { transform: scale(0.96); }
+    #av-save { background: #e94560; color: #fff; }
+    #av-cancel { background: #333; color: #aaa; }
+    #avatar-preview-row {
+      display: flex; justify-content: center; margin-bottom: 14px;
+    }
+    #avatar-preview-canvas {
+      width: 140px; height: 200px;
+      border-radius: 12px;
+      background: #15152a;
+      border: 2px solid #333;
+    }
+  </style>
+</head>
+<body>
+  <!-- Login -->
+  <div id="login-screen">
+    <h1>DommeWorld</h1>
+    <input type="text" id="name-input" placeholder="Your name..." maxlength="20" value="" />
+    <select id="room-select">
+      <option value="lobby">Lobby</option>
+      <option value="creative">Creative</option>
+      <option value="hangout">Hangout</option>
+    </select>
+    <button id="join-btn">Enter World</button>
+  </div>
+
+  <!-- Game Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" style="display:none;">
+    <div id="room-name">Lobby</div>
+    <div id="player-count">0 players</div>
+  </div>
+
+  <!-- Chat -->
+  <div id="chat-container" style="display:none;">
+    <div id="chat-messages"></div>
+    <div id="chat-input-row">
+      <input type="text" id="chat-input" placeholder="Say something..." maxlength="200" />
+      <button id="chat-send">Send</button>
+    </div>
+  </div>
+
+  <!-- Emotes -->
+  <div id="emote-bar" style="display:none;">
+    <button class="emote-btn" data-emote="wave" title="Wave">👋</button>
+    <button class="emote-btn" data-emote="dance" title="Dance">💃</button>
+    <button class="emote-btn" data-emote="sit" title="Sit">🪑</button>
+    <button class="emote-btn" data-emote="clap" title="Clap">👏</button>
+    <button class="emote-btn" data-emote="thumbsup" title="Thumbs Up">👍</button>
+  </div>
+
+  <!-- Action Buttons -->
+  <div id="action-bar">
+    <button class="action-btn" id="btn-jump"><span class="action-icon">⬆</span>Jump</button>
+    <button class="action-btn" id="btn-crouch"><span class="action-icon">⬇</span>Crouch</button>
+    <button class="action-btn" id="btn-dive"><span class="action-icon">💨</span>Dive</button>
+  </div>
+
+  <!-- Toolbar -->
+  <div id="toolbar" style="display:none;">
+    <button class="tool-btn" id="build-toggle" title="Build Mode">🔨</button>
+    <button class="tool-btn" id="avatar-toggle" title="Avatar">👤</button>
+  </div>
+
+  <!-- Build Bar -->
+  <div id="build-bar">
+    <div id="color-picker">
+      <div class="color-swatch selected" data-color="#888888" style="background:#888888"></div>
+      <div class="color-swatch" data-color="#e94560" style="background:#e94560"></div>
+      <div class="color-swatch" data-color="#f7b731" style="background:#f7b731"></div>
+      <div class="color-swatch" data-color="#26de81" style="background:#26de81"></div>
+      <div class="color-swatch" data-color="#4bcffa" style="background:#4bcffa"></div>
+      <div class="color-swatch" data-color="#a55eea" style="background:#a55eea"></div>
+      <div class="color-swatch" data-color="#ffffff" style="background:#ffffff"></div>
+      <div class="color-swatch" data-color="#2d3436" style="background:#2d3436"></div>
+      <div class="color-swatch" data-color="#e17055" style="background:#e17055"></div>
+      <div class="color-swatch" data-color="#00b894" style="background:#00b894"></div>
+      <div class="color-swatch" data-color="#fdcb6e" style="background:#fdcb6e"></div>
+      <div class="color-swatch" data-color="#6c5ce7" style="background:#6c5ce7"></div>
+    </div>
+    <button class="build-btn selected" data-block="standard">Block</button>
+    <button class="build-btn" data-block="ramp">Ramp</button>
+    <button class="build-btn" data-block="cylinder">Cylinder</button>
+    <button class="build-btn" id="delete-mode">❌ Delete</button>
+  </div>
+
+  <!-- Joystick Zone -->
+  <div id="joystick-zone"></div>
+
+  <!-- Avatar Customizer Panel -->
+  <div id="avatar-panel">
+    <div id="avatar-panel-inner">
+      <h2>Customise Avatar</h2>
+
+      <div id="avatar-preview-row">
+        <canvas id="avatar-preview-canvas" width="280" height="400"></canvas>
+      </div>
+
+      <div class="av-section">
+        <label>Skin Tone</label>
+        <div class="av-swatches" id="av-skin">
+          <div class="av-swatch selected" data-color="0xf5c6a0" style="background:#f5c6a0"></div>
+          <div class="av-swatch" data-color="0xffdbac" style="background:#ffdbac"></div>
+          <div class="av-swatch" data-color="0xf1c27d" style="background:#f1c27d"></div>
+          <div class="av-swatch" data-color="0xd4a574" style="background:#d4a574"></div>
+          <div class="av-swatch" data-color="0xc68642" style="background:#c68642"></div>
+          <div class="av-swatch" data-color="0x8d5524" style="background:#8d5524"></div>
+          <div class="av-swatch" data-color="0x6b4226" style="background:#6b4226"></div>
+        </div>
+      </div>
+
+      <div class="av-section">
+        <label>Shirt Colour</label>
+        <div class="av-swatches" id="av-shirt">
+          <div class="av-swatch selected" data-color="0x4bcffa" style="background:#4bcffa"></div>
+          <div class="av-swatch" data-color="0xe94560" style="background:#e94560"></div>
+          <div class="av-swatch" data-color="0x26de81" style="background:#26de81"></div>
+          <div class="av-swatch" data-color="0xf7b731" style="background:#f7b731"></div>
+          <div class="av-swatch" data-color="0xa55eea" style="background:#a55eea"></div>
+          <div class="av-swatch" data-color="0xff6b6b" style="background:#ff6b6b"></div>
+          <div class="av-swatch" data-color="0x54a0ff" style="background:#54a0ff"></div>
+          <div class="av-swatch" data-color="0xff9ff3" style="background:#ff9ff3"></div>
+          <div class="av-swatch" data-color="0xffffff" style="background:#ffffff"></div>
+          <div class="av-swatch" data-color="0x222222" style="background:#222222"></div>
+        </div>
+      </div>
+
+      <div class="av-section">
+        <label>Trousers Colour</label>
+        <div class="av-swatches" id="av-pants">
+          <div class="av-swatch selected" data-color="0x2d3436" style="background:#2d3436"></div>
+          <div class="av-swatch" data-color="0x0984e3" style="background:#0984e3"></div>
+          <div class="av-swatch" data-color="0x6c5ce7" style="background:#6c5ce7"></div>
+          <div class="av-swatch" data-color="0xd63031" style="background:#d63031"></div>
+          <div class="av-swatch" data-color="0x00b894" style="background:#00b894"></div>
+          <div class="av-swatch" data-color="0xfdcb6e" style="background:#fdcb6e"></div>
+          <div class="av-swatch" data-color="0xffffff" style="background:#ffffff"></div>
+          <div class="av-swatch" data-color="0x636e72" style="background:#636e72"></div>
+        </div>
+      </div>
+
+      <div class="av-section">
+        <label>Hair Colour</label>
+        <div class="av-swatches" id="av-hair-color">
+          <div class="av-swatch selected" data-color="0x4a3728" style="background:#4a3728"></div>
+          <div class="av-swatch" data-color="0x1a1a1a" style="background:#1a1a1a"></div>
+          <div class="av-swatch" data-color="0xf1c40f" style="background:#f1c40f"></div>
+          <div class="av-swatch" data-color="0xd35400" style="background:#d35400"></div>
+          <div class="av-swatch" data-color="0xe74c3c" style="background:#e74c3c"></div>
+          <div class="av-swatch" data-color="0x8e44ad" style="background:#8e44ad"></div>
+          <div class="av-swatch" data-color="0x2ecc71" style="background:#2ecc71"></div>
+          <div class="av-swatch" data-color="0x3498db" style="background:#3498db"></div>
+          <div class="av-swatch" data-color="0xecf0f1" style="background:#ecf0f1"></div>
+        </div>
+      </div>
+
+      <div class="av-section">
+        <label>Hair Style</label>
+        <div class="av-options" id="av-hair-style">
+          <div class="av-option selected" data-value="0">Default</div>
+          <div class="av-option" data-value="1">Flat Top</div>
+          <div class="av-option" data-value="2">Spiky</div>
+          <div class="av-option" data-value="3">Long</div>
+        </div>
+      </div>
+
+      <div class="av-section">
+        <label>Hat</label>
+        <div class="av-options" id="av-hat">
+          <div class="av-option selected" data-value="">None</div>
+          <div class="av-option" data-value="cap">Cap</div>
+          <div class="av-option" data-value="tophat">Top Hat</div>
+        </div>
+      </div>
+
+      <div class="av-section">
+        <label>Backpack</label>
+        <div class="av-options" id="av-backpack">
+          <div class="av-option selected" data-value="false">None</div>
+          <div class="av-option" data-value="true">Backpack</div>
+        </div>
+      </div>
+
+      <div id="avatar-panel-btns">
+        <button id="av-cancel">Cancel</button>
+        <button id="av-save">Save &amp; Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div id="loading"><div>Connecting...</div></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
